@@ -1,0 +1,13 @@
+[Unit]
+Description=hoellenwecker PC check-in
+After=network.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hoellenwecker/check-in.env
+ExecStart=/usr/bin/python3 /usr/local/lib/hoellenwecker/check_in.py
+TimeoutStartSec=20s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict

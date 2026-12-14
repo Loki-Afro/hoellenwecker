@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!server/
+!server/main.py
+!server/state.py

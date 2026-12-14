@@ -1,0 +1,121 @@
+name: Release
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s server -p 'test_*.py'
+      - run: sh -n pc/install.sh
+
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build and verify APK
+        env:
+          APK_KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          APK_STORE_PASSWORD: ${{ secrets.APK_STORE_PASSWORD }}
+          APK_VERSION_NAME: ${{ github.ref_name }}
+          APK_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$APK_KEYSTORE_BASE64" || -n "$APK_STORE_PASSWORD" ]]; then
+            if [[ -z "$APK_KEYSTORE_BASE64" || -z "$APK_STORE_PASSWORD" ]]; then
+              echo 'Configure both APK signing secrets.' >&2
+              exit 1
+            fi
+            export APK_KEYSTORE="$RUNNER_TEMP/hoellenwecker.p12"
+            export APK_KEY_ALIAS=hoellenwecker
+            export APK_KEY_PASSWORD="$APK_STORE_PASSWORD"
+            trap 'rm -f "$APK_KEYSTORE"' EXIT
+            umask 077
+            printf '%s' "$APK_KEYSTORE_BASE64" | base64 --decode > "$APK_KEYSTORE"
+            gradle --no-daemon assembleRelease lintRelease
+            cp app/build/outputs/apk/release/app-release.apk hoellenwecker.apk
+          else
+            echo '::warning::Using an ephemeral debug signing key. Configure signing secrets for in-place updates.'
+            gradle --no-daemon assembleDebug lintDebug
+            cp app/build/outputs/apk/debug/app-debug.apk hoellenwecker.apk
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs hoellenwecker.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hoellenwecker-apk
+          path: android/hoellenwecker.apk
+          if-no-files-found: error
+
+  image:
+    needs: [checks, apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=ref,event=tag
+          flavor: latest=false
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  github-release:
+    needs: [apk, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: hoellenwecker-apk
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          IMAGE_TAG: ${{ needs.image.outputs.tags }}
+        run: |
+          set -euo pipefail
+          if gh release view -- "$TAG" >/dev/null 2>&1; then
+            gh release upload --clobber -- "$TAG" hoellenwecker.apk
+          else
+            gh release create --verify-tag --generate-notes --notes "Container image: $IMAGE_TAG" -- "$TAG" hoellenwecker.apk
+          fi

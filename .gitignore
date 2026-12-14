@@ -1,0 +1,16 @@
+/android-wol-requirements.md
+/adrnoid-wol-requirements.md
+.env
+local.properties
+.gradle/
+build/
+__pycache__/
+*.pyc
+*.apk
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+/certs/
+/data/

@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+android {
+    namespace 'io.github.lokiafro.hoellenwecker'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.lokiafro.hoellenwecker'
+        minSdk 26
+        targetSdk 35
+        versionCode providers.environmentVariable('APK_VERSION_CODE').getOrElse('1').toInteger()
+        versionName providers.environmentVariable('APK_VERSION_NAME').getOrElse('0.1.0')
+    }
+
+    signingConfigs {
+        release {
+            def keystore = providers.environmentVariable('APK_KEYSTORE').orNull
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword providers.environmentVariable('APK_STORE_PASSWORD').get()
+                keyAlias providers.environmentVariable('APK_KEY_ALIAS').get()
+                keyPassword providers.environmentVariable('APK_KEY_PASSWORD').get()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

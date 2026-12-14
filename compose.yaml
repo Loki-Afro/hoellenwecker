@@ -1,0 +1,14 @@
+services:
+  hoellenwecker:
+    image: ${HW_IMAGE:-ghcr.io/loki-afro/hoellenwecker:v0.1.0}
+    network_mode: host
+    env_file: .env
+    volumes:
+      - state:/data
+      - ./certs:/certs:ro
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  state:

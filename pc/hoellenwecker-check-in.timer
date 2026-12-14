@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the hoellenwecker PC check-in about once a minute
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
