@@ -29,5 +29,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Ensure Android SDK 35 is installed
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}" \
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0'
+          fi
       - run: gradle --no-daemon assembleDebug lintDebug
