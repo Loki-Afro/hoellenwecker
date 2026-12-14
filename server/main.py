@@ -77,6 +77,12 @@ class Handler(BaseHTTPRequestHandler):
         self.dispatch()
 
     def dispatch(self):
+        try:
+            body = self.read_body() if self.command == "POST" else b""
+        except ValueError as error:
+            self.reply(400, {"error": str(error)})
+            return
+
         action = self.server.routes.get((self.command, self.path))
         if action is None:
             self.reply(404, {"error": "Not found"})
@@ -88,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         try:
-            payload = self.read_payload() if self.command == "POST" else {}
+            payload = self.decode_payload(body)
             self.validate(action, payload)
             result = self.server.state.apply(action, payload)
         except ValueError as error:
@@ -101,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(200, result)
 
-    def read_payload(self):
+    def read_body(self):
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or self.headers.get("Transfer-Encoding"):
             raise ValueError("Content-Length is required")
@@ -109,6 +115,12 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= length <= 2048:
             raise ValueError("Request body is too large")
         body = self.rfile.read(length)
+        if len(body) != length:
+            raise ValueError("Incomplete request body")
+        return body
+
+    @staticmethod
+    def decode_payload(body):
         try:
             payload = json.loads(body or b"{}")
         except (ValueError, RecursionError):
